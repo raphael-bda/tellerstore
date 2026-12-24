@@ -1,0 +1,70 @@
+:root {
+  color: #f2f1f5;
+  background: #14151b;
+  --bg: #14151b;
+  --yellow: #78c9dd;
+  --blue: #b19bdd;
+  --red: #e98278;
+  --green: #78c9dd;
+}
+
+::selection {
+  color: #ffffff;
+  background: #64547f;
+}
+
+body {
+  background: #14151b;
+}
+
+.announcement {
+  color: #d3d0db;
+  background: #1d1e26;
+}
+
+.site-header {
+  background: #14151bed;
+}
+
+.hero-grid {
+  background-image:
+    linear-gradient(#a99aba13 1px, transparent 1px),
+    linear-gradient(90deg, #a99aba13 1px, transparent 1px);
+}
+
+.hero-art-panel {
+  background: linear-gradient(143deg, #262630, #1a1b22 72%);
+}
+
+.category-tile {
+  background: linear-gradient(135deg, #20212a, #191a21);
+}
+
+.category-tile:hover {
+  background: #282832;
+}
+
+.product-card {
+  background: #1b1c23;
+}
+
+.product-image {
+  background: radial-gradient(ellipse at 50% 62%, #2b2c38 0%, #20212a 61%, #1b1c23 100%);
+}
+
+.how-section {
+  background: #191a22;
+}
+
+.contact-band {
+  background: #262630;
+}
+
+.detail-modal,
+.admin-modal {
+  background: #1d1e26;
+}
+
+.detail-image {
+  background: radial-gradient(ellipse at 50% 55%, #332d3f, #1d1e26 70%);
+}
