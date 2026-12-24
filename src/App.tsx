@@ -1121,8 +1121,9 @@ function App() {
                   <div className="config-warning">
                     Configure <code>VITE_SUPABASE_URL</code>,
                     <code> VITE_SUPABASE_ANON_KEY</code> e
-                    <code> VITE_ADMIN_EMAIL</code> no arquivo local de ambiente;
-                    depois execute <code>supabase/schema.sql</code>.
+                    <code> VITE_ADMIN_EMAIL</code> nas variáveis do projeto
+                    Vercel e faça um novo deploy. O schema Supabase só precisa
+                    ser instalado uma vez.
                   </div>
                 )}
                 <form className="login-form" onSubmit={login}>
