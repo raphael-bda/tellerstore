@@ -68,3 +68,63 @@ body {
 .detail-image {
   background: radial-gradient(ellipse at 50% 55%, #332d3f, #1d1e26 70%);
 }
+
+.image-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: #c7cad0;
+  font-size: 10px;
+}
+
+.image-field-label {
+  color: #c7cad0;
+}
+
+.image-file-label,
+.image-url-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #aeb3bd;
+  font-size: 9px;
+}
+
+.image-paste-zone {
+  min-height: 74px;
+  padding: 12px;
+  border: 1px dashed #b19bdd66;
+  background: #b19bdd0b;
+  color: #c9c1d9;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  cursor: copy;
+}
+
+.image-paste-zone:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.image-paste-zone svg {
+  color: var(--blue);
+  flex-shrink: 0;
+}
+
+.image-paste-zone span {
+  font-size: 10px;
+}
+
+.image-paste-zone small {
+  flex-basis: 100%;
+  color: var(--green);
+  font-size: 9px;
+}
+
+.image-file-label input {
+  color: #c7cad0;
+}

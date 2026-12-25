@@ -6,6 +6,7 @@ import {
   Box,
   Check,
   ChevronDown,
+  ClipboardPaste,
   Gem,
   Heart,
   House,
@@ -69,6 +70,7 @@ function App() {
     [adminUser, setAdminUser] = useState(""),
     [editing, setEditing] = useState<Product | null>(null),
     [adminTab, setAdminTab] = useState<"pokemon" | "all">("pokemon");
+  const [imageFile, setImageFile] = useState<File | null>(null);
   const [notice, setNotice] = useState(""),
     [menuOpen, setMenuOpen] = useState(false),
     [loading, setLoading] = useState(Boolean(supabase));
@@ -170,12 +172,17 @@ function App() {
     e.preventDefault();
     if (!supabase || !adminReady) return;
     const f = new FormData(e.currentTarget),
-      image = f.get("image") as File;
+      inputImage = f.get("image") as File,
+      image = imageFile ?? (inputImage.size ? inputImage : null);
     let imageUrl = String(f.get("image_url") || "");
-    if (image.size) {
+    if (image) {
       if (image.size > 5 * 1024 * 1024)
         return setNotice("A imagem ou GIF deve ter no máximo 5 MB.");
-      if (!['image/gif', 'image/jpeg', 'image/png', 'image/webp'].includes(image.type))
+      if (
+        !["image/gif", "image/jpeg", "image/png", "image/webp"].includes(
+          image.type,
+        )
+      )
         return setNotice("Use uma imagem JPG, PNG, WebP ou GIF.");
       const path = `${crypto.randomUUID()}-${image.name.replace(/[^a-zA-Z0-9._-]/g, "-")}`;
       const { error } = await supabase.storage
@@ -223,6 +230,7 @@ function App() {
     );
     setSelected(null);
     setEditing(null);
+    setImageFile(null);
     setNotice(existing ? "Anúncio atualizado." : "Anúncio cadastrado.");
     e.currentTarget.reset();
   };
@@ -266,6 +274,34 @@ function App() {
     (p) =>
       (p.category === "Pokémon Comuns" || p.category === "Pokémon Shiny"),
   ).length;
+  const pasteImage = (event: React.ClipboardEvent<HTMLDivElement>) => {
+    const item = Array.from(event.clipboardData.items).find((clipboardItem) =>
+      clipboardItem.type.startsWith("image/"),
+    );
+    const clipboardImage = item?.getAsFile();
+    if (!clipboardImage) {
+      setNotice("A área de transferência não contém uma imagem.");
+      return;
+    }
+    const extensions: Record<string, string> = {
+      "image/gif": "gif",
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+    };
+    const extension = extensions[clipboardImage.type];
+    if (!extension) {
+      setNotice("A imagem copiada precisa ser JPG, PNG, WebP ou GIF.");
+      return;
+    }
+    const pastedFile = new File(
+      [clipboardImage],
+      `imagem-colada-${Date.now()}.${extension}`,
+      { type: clipboardImage.type },
+    );
+    setImageFile(pastedFile);
+    setNotice("Imagem copiada pronta para publicar junto com o anúncio.");
+  };
 
   return (
     <div className="app-shell">
@@ -1053,25 +1089,53 @@ function App() {
                       </select>
                     </label>
                   </div>
-                  <label>
-                    Imagem ou GIF animado
-                    <input
-                      name="image"
-                      type="file"
-                      accept="image/gif,image/jpeg,image/png,image/webp,.gif"
-                    />
+                  <div className="image-field">
+                    <span className="image-field-label">
+                      Imagem ou GIF animado
+                    </span>
+                    <div
+                      className="image-paste-zone"
+                      role="button"
+                      tabIndex={0}
+                      aria-label="Área para colar imagem ou print com Ctrl+V"
+                      onClick={(event) => event.currentTarget.focus()}
+                      onPaste={pasteImage}
+                    >
+                      <ClipboardPaste size={18} />
+                      <span>
+                        {imageFile
+                          ? imageFile.name
+                          : "Clique aqui e cole uma imagem ou print com Ctrl+V"}
+                      </span>
+                      {imageFile && <small>Imagem pronta para envio</small>}
+                    </div>
+                    <label className="image-file-label">
+                      Escolher arquivo
+                      <input
+                        name="image"
+                        type="file"
+                        accept="image/gif,image/jpeg,image/png,image/webp,.gif"
+                        onChange={(event) =>
+                          setImageFile(event.currentTarget.files?.[0] ?? null)
+                        }
+                      />
+                    </label>
                     <small>
-                      GIFs continuam animados nos cards e detalhes. Limite de 5 MB.
+                      Selecione um arquivo ou copie a imagem e cole na área acima.
+                      GIFs continuam animados; limite de 5 MB.
                     </small>
                     <small>Ou informe uma URL de imagem/GIF abaixo</small>
-                    <input
-                      key={`image-url-${editing?.id ?? "new"}`}
-                      name="image_url"
-                      type="url"
-                      placeholder="https://..."
-                      defaultValue={editing?.image_url}
-                    />
-                  </label>
+                    <label className="image-url-label">
+                      URL da imagem ou GIF
+                      <input
+                        key={`image-url-${editing?.id ?? "new"}`}
+                        name="image_url"
+                        type="url"
+                        placeholder="https://..."
+                        defaultValue={editing?.image_url}
+                      />
+                    </label>
+                  </div>
                   <label>
                     Informações extras{" "}
                     <small>Uma por linha, formato Campo: valor</small>
