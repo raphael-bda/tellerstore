@@ -10,12 +10,15 @@ create table if not exists public.products (
   image_url text not null default '',
   description text not null default '',
   price numeric(10, 2) not null check (price >= 0),
+  original_price numeric(10, 2),
   quantity integer not null default 0 check (quantity >= 0),
   status text not null default 'available' check (status in ('available', 'reserved', 'sold')),
   published_at timestamptz not null default now(),
   featured boolean not null default false,
   on_sale boolean not null default false,
-  details jsonb not null default '{}'::jsonb
+  details jsonb not null default '{}'::jsonb,
+  constraint products_original_price_check
+    check (original_price is null or original_price >= price)
 );
 
 alter table public.products enable row level security;

@@ -12,6 +12,7 @@ export type Product = {
   image_url: string
   description: string
   price: number
+  original_price?: number | null
   quantity: number
   status: ProductStatus
   published_at: string

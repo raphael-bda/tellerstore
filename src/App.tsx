@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowDownWideNarrow,
   ArrowRight,
@@ -7,10 +8,13 @@ import {
   Check,
   ChevronDown,
   ClipboardPaste,
+  Copy,
+  ExternalLink,
   Gem,
   Heart,
   House,
   LogIn,
+  MessageSquareText,
   Menu,
   PackageCheck,
   Search,
@@ -20,9 +24,11 @@ import {
   Star,
   Tag,
   X,
+  Wrench,
   Zap,
 } from "lucide-react";
 import { supabase, type Product, type ProductStatus } from "./lib/supabase";
+import { createWhatsappCatalogMessage } from "./lib/whatsappMessage";
 
 const categories = [
   "Pokémon Comuns",
@@ -54,8 +60,42 @@ const artwork =
   "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/";
 const money = (value: number) =>
   value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const slugify = (value: string) =>
+  value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
 
 function App() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const pathname = location.pathname.replace(/\/$/, "") || "/";
+  const isHome = pathname === "/";
+  const isCatalogPage = pathname === "/catalogo";
+  const isCategoriesPage = pathname === "/categorias";
+  const categorySlug = pathname.startsWith("/categorias/")
+    ? pathname.slice("/categorias/".length)
+    : "";
+  const routeCategory = categories.find((item) => slugify(item) === categorySlug);
+  const isCategoryPage = Boolean(routeCategory);
+  const isProductPage = pathname.startsWith("/produto/");
+  const routeProductId = isProductPage
+    ? decodeURIComponent(pathname.slice("/produto/".length))
+    : "";
+  const isHowPage = pathname === "/como-comprar";
+  const isContactPage = pathname === "/contato";
+  const isAdminPage = pathname === "/admin";
+  const isKnownPage =
+    isHome ||
+    isCatalogPage ||
+    isCategoriesPage ||
+    isCategoryPage ||
+    isProductPage ||
+    isHowPage ||
+    isContactPage ||
+    isAdminPage;
   const [products, setProducts] = useState<Product[]>([]),
     [category, setCategory] = useState("Todas"),
     [search, setSearch] = useState(""),
@@ -65,15 +105,52 @@ function App() {
     [available, setAvailable] = useState(false),
     [sale, setSale] = useState(false);
   const [selected, setSelected] = useState<Product | null>(null),
-    [adminOpen, setAdminOpen] = useState(false),
     [adminReady, setAdminReady] = useState(false),
     [adminUser, setAdminUser] = useState(""),
     [editing, setEditing] = useState<Product | null>(null),
-    [adminTab, setAdminTab] = useState<"pokemon" | "all">("pokemon");
+    [adminTab, setAdminTab] = useState<"pokemon" | "all" | "tools">("pokemon");
+  const [campaignTitle, setCampaignTitle] = useState("PROMOÇÕES");
+  const [paymentNote, setPaymentNote] = useState(
+    "Aceito pagamentos via Pix e Cartão de Crédito!",
+  );
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [notice, setNotice] = useState(""),
     [menuOpen, setMenuOpen] = useState(false),
     [loading, setLoading] = useState(Boolean(supabase));
+  const documentTitle = selected && isProductPage
+    ? `${selected.name} | tellerstore`
+    : routeCategory
+      ? `${routeCategory} | tellerstore`
+      : isCatalogPage
+        ? "Catálogo | tellerstore"
+        : isCategoriesPage
+          ? "Categorias | tellerstore"
+          : isHowPage
+            ? "Como comprar | tellerstore"
+            : isContactPage
+              ? "Contato | tellerstore"
+              : isAdminPage
+                ? "Painel admin | tellerstore"
+                : "tellerstore — Seu próximo achado está aqui";
+
+  useEffect(() => {
+    document.title = documentTitle;
+  }, [documentTitle]);
+
+  useEffect(() => {
+    if (routeCategory) setCategory(routeCategory);
+    else if (isHome || isCatalogPage || isCategoriesPage) setCategory("Todas");
+  }, [pathname, routeCategory, isHome, isCatalogPage, isCategoriesPage]);
+
+  useEffect(() => {
+    if (!isProductPage) {
+      setSelected(null);
+      return;
+    }
+    const product = products.find((item) => item.id === routeProductId);
+    if (product) setSelected(product);
+    else if (!loading) setSelected(null);
+  }, [isProductPage, routeProductId, products, loading]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -174,6 +251,14 @@ function App() {
     const f = new FormData(e.currentTarget),
       inputImage = f.get("image") as File,
       image = imageFile ?? (inputImage.size ? inputImage : null);
+    const price = Number(f.get("price"));
+    const originalPriceValue = String(f.get("original_price") ?? "").trim();
+    const originalPrice = originalPriceValue ? Number(originalPriceValue) : null;
+    const onSale = f.get("on_sale") === "on";
+    if (onSale && originalPrice === null)
+      return setNotice("Informe o preço original para publicar uma promoção.");
+    if (originalPrice !== null && originalPrice <= price)
+      return setNotice("O preço original precisa ser maior que o preço atual.");
     let imageUrl = String(f.get("image_url") || "");
     if (image) {
       if (image.size > 5 * 1024 * 1024)
@@ -204,11 +289,12 @@ function App() {
       category: String(f.get("category")),
       image_url: imageUrl,
       description: String(f.get("description")),
-      price: Number(f.get("price")),
+      price,
+      ...(originalPrice !== null ? { original_price: originalPrice } : {}),
       quantity: Number(f.get("quantity")),
       status: String(f.get("status")) as ProductStatus,
       featured: f.get("featured") === "on",
-      on_sale: f.get("on_sale") === "on",
+      on_sale: onSale,
       details,
     };
     const result = existing
@@ -274,6 +360,22 @@ function App() {
     (p) =>
       (p.category === "Pokémon Comuns" || p.category === "Pokémon Shiny"),
   ).length;
+  const availableProducts = products.filter(
+    (product) => product.status === "available" && product.quantity > 0,
+  );
+  const whatsappMessage = createWhatsappCatalogMessage(
+    products,
+    campaignTitle,
+    paymentNote,
+  );
+  const copyWhatsappMessage = async () => {
+    try {
+      await navigator.clipboard.writeText(whatsappMessage);
+      setNotice("Mensagem copiada para a área de transferência.");
+    } catch {
+      setNotice("Não foi possível copiar. Selecione e copie o texto do preview.");
+    }
+  };
   const pasteImage = (event: React.ClipboardEvent<HTMLDivElement>) => {
     const item = Array.from(event.clipboardData.items).find((clipboardItem) =>
       clipboardItem.type.startsWith("image/"),
@@ -310,25 +412,25 @@ function App() {
         <span>·</span> Negociação direta pelo WhatsApp
       </div>
       <header className="site-header">
-        <a className="brand" href="#inicio" aria-label="tellerstore início">
+        <Link className="brand" to="/" aria-label="tellerstore início">
           <i className="brand-mark">
             <b />
           </i>
           <span>
             teller<span>store</span>
           </span>
-        </a>
+        </Link>
         <nav className={menuOpen ? "main-nav is-open" : "main-nav"}>
           {[
-            ["Início", "#inicio"],
-            ["Catálogo", "#catalogo"],
-            ["Categorias", "#categorias"],
-            ["Como comprar", "#como-comprar"],
-            ["Contato", "#contato"],
+            ["Início", "/"],
+            ["Catálogo", "/catalogo"],
+            ["Categorias", "/categorias"],
+            ["Como comprar", "/como-comprar"],
+            ["Contato", "/contato"],
           ].map(([label, href]) => (
-            <a key={href} href={href} onClick={() => setMenuOpen(false)}>
+            <Link key={href} to={href} onClick={() => setMenuOpen(false)}>
               {label}
-            </a>
+            </Link>
           ))}
         </nav>
         <div className="header-actions">
@@ -340,9 +442,7 @@ function App() {
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
-                document
-                  .querySelector("#catalogo")
-                  ?.scrollIntoView({ behavior: "smooth" });
+                if (!isCatalogPage && !isCategoryPage) navigate("/catalogo");
               }}
             />
             <kbd>/</kbd>
@@ -356,7 +456,7 @@ function App() {
           </button>
           <button
             className="admin-entry"
-            onClick={() => setAdminOpen(true)}
+            onClick={() => navigate("/admin")}
             aria-label="Abrir Painel admin"
             title="Painel admin"
           >
@@ -366,6 +466,26 @@ function App() {
         </div>
       </header>
       <main>
+        {isProductPage && !selected && (
+          <section className="product-route-placeholder">
+            <div className="empty-state">
+              {loading ? (
+                <>
+                  <i className="loader" />
+                  <p>Carregando anúncio...</p>
+                </>
+              ) : (
+                <>
+                  <strong>Anúncio não encontrado</strong>
+                  <Link className="button button-primary" to="/catalogo">
+                    Voltar ao catálogo <ArrowRight size={16} />
+                  </Link>
+                </>
+              )}
+            </div>
+          </section>
+        )}
+        {isHome && (
         <section className="hero" id="inicio">
           <div className="hero-grid" />
           <div className="hero-copy">
@@ -382,12 +502,12 @@ function App() {
               seu próximo achado com quem entende do jogo.
             </p>
             <div className="hero-actions">
-              <a className="button button-primary" href="#catalogo">
+              <Link className="button button-primary" to="/catalogo">
                 Explorar produtos <ArrowRight size={17} />
-              </a>
-              <a className="text-link" href="#como-comprar">
+              </Link>
+              <Link className="text-link" to="/como-comprar">
                 Como funciona <ArrowRight size={15} />
-              </a>
+              </Link>
             </div>
             <div className="hero-proof">
               <span>
@@ -445,6 +565,8 @@ function App() {
             <span>22°54' S&nbsp; 43°12' W</span>
           </div>
         </section>
+        )}
+        {(isHome || isCategoriesPage) && (
         <section className="category-section section-wrap" id="categorias">
           <div className="section-heading">
             <div>
@@ -453,13 +575,12 @@ function App() {
               </span>
               <h2>O que você procura?</h2>
             </div>
-            <a
+            <Link
               className="text-link"
-              href="#catalogo"
-              onClick={() => setCategory("Todas")}
+              to="/catalogo"
             >
               Ver todo catálogo <ArrowRight size={15} />
-            </a>
+            </Link>
           </div>
           <div className="category-grid">
             {categories.map((name, i) => {
@@ -468,12 +589,7 @@ function App() {
                 <button
                   className={`category-tile tile-${i}`}
                   key={name}
-                  onClick={() => {
-                    setCategory(name);
-                    document
-                      .querySelector("#catalogo")
-                      ?.scrollIntoView({ behavior: "smooth" });
-                  }}
+                  onClick={() => navigate(`/categorias/${slugify(name)}`)}
                 >
                   <i className="category-icon">
                     <Icon size={20} />
@@ -488,6 +604,8 @@ function App() {
             })}
           </div>
         </section>
+        )}
+        {(isCatalogPage || isCategoryPage) && (
         <section className="catalog-section section-wrap" id="catalogo">
           <div className="section-heading catalog-heading">
             <div>
@@ -495,7 +613,7 @@ function App() {
                 <i /> VITRINE DO MERCADO
               </span>
               <h2>
-                Encontre seu próximo <em>achado.</em>
+                {routeCategory ?? "Encontre seu próximo"} <em>{routeCategory ? "" : "achado."}</em>
               </h2>
             </div>
             <div className="catalog-count">
@@ -608,7 +726,7 @@ function App() {
                 <article className="product-card" key={p.id}>
                   <button
                     className="product-image"
-                    onClick={() => setSelected(p)}
+                    onClick={() => navigate(`/produto/${encodeURIComponent(p.id)}`)}
                     aria-label={`Ver ${p.name}`}
                   >
                     <img src={p.image_url} alt={p.name} loading="lazy" />
@@ -645,16 +763,21 @@ function App() {
                     </div>
                     <button
                       className="product-name"
-                      onClick={() => setSelected(p)}
+                      onClick={() => navigate(`/produto/${encodeURIComponent(p.id)}`)}
                     >
                       {p.name}
                     </button>
                     <p className="product-description">{p.description}</p>
                     <div className="product-footer">
-                      <strong>{money(p.price)}</strong>
+                      <span className="product-price-stack">
+                        {p.on_sale && typeof p.original_price === "number" && (
+                          <del>De {money(p.original_price)}</del>
+                        )}
+                        <strong>{money(p.price)}</strong>
+                      </span>
                       <button
                         className="view-product"
-                        onClick={() => setSelected(p)}
+                        onClick={() => navigate(`/produto/${encodeURIComponent(p.id)}`)}
                       >
                         Ver produto <ArrowRight size={14} />
                       </button>
@@ -674,6 +797,8 @@ function App() {
             </div>
           )}
         </section>
+        )}
+        {isHowPage && (
         <section className="how-section" id="como-comprar">
           <div className="section-wrap how-inner">
             <div className="how-intro">
@@ -689,9 +814,9 @@ function App() {
                 Sem checkout complicado. Você conversa com o vendedor, tira suas
                 dúvidas e combina os detalhes com tranquilidade.
               </p>
-              <a className="button button-primary" href="#catalogo">
+              <Link className="button button-primary" to="/catalogo">
                 Escolher um anúncio <ArrowRight size={16} />
-              </a>
+              </Link>
             </div>
             <div className="steps">
               {[
@@ -728,6 +853,8 @@ function App() {
             </div>
           </div>
         </section>
+        )}
+        {isContactPage && (
         <section className="contact-band section-wrap" id="contato">
           <i className="contact-symbol">
             <span />
@@ -751,30 +878,32 @@ function App() {
             Falar com vendedor <ArrowRight size={16} />
           </a>
         </section>
+        )}
       </main>
+      {!isKnownPage && (
+        <div className="not-found-page">
+          <h1>Essa página não existe</h1>
+          <Link className="button button-primary" to="/">
+            Voltar ao início <ArrowRight size={16} />
+          </Link>
+        </div>
+      )}
       <footer className="site-footer">
-        <a className="brand" href="#inicio" aria-label="tellerstore início">
+        <Link className="brand" to="/" aria-label="tellerstore início">
           <i className="brand-mark">
             <b />
           </i>
           <span>
             teller<span>store</span>
           </span>
-        </a>
+        </Link>
         <span>Um mercado independente para sua próxima aventura no Mundo Purple.</span>
         <span className="footer-copy">
           © 2026 tellerstore <i /> Catálogo independente de revenda
         </span>
-        <a
-          className="admin-link"
-          href="#admin"
-          onClick={(e) => {
-            e.preventDefault();
-            setAdminOpen(true);
-          }}
-        >
+        <Link className="admin-link" to="/admin">
           Área do administrador
-        </a>
+        </Link>
       </footer>
       {notice && (
         <div className="toast" role="status">
@@ -784,11 +913,11 @@ function App() {
           </button>
         </div>
       )}
-      {selected && (
+      {selected && isProductPage && (
         <div
-          className="overlay"
+          className={isProductPage ? "product-route-wrap" : "overlay"}
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setSelected(null);
+            if (e.target === e.currentTarget) navigate("/catalogo");
           }}
         >
           <section
@@ -799,7 +928,7 @@ function App() {
           >
             <button
               className="modal-close"
-              onClick={() => setSelected(null)}
+              onClick={() => navigate("/catalogo")}
               aria-label="Fechar"
             >
               <X size={19} />
@@ -813,7 +942,12 @@ function App() {
                 {selected.category.toUpperCase()}
               </span>
               <h2>{selected.name}</h2>
-              <div className="detail-price">{money(selected.price)}</div>
+              <div className="detail-price">
+                {selected.on_sale && typeof selected.original_price === "number" && (
+                  <del>De {money(selected.original_price)}</del>
+                )}
+                <strong>{money(selected.price)}</strong>
+              </div>
               <span
                 className={
                   selected.status === "available" && selected.quantity
@@ -869,8 +1003,7 @@ function App() {
                   <button
                     onClick={() => {
                       setEditing(selected);
-                      setSelected(null);
-                      setAdminOpen(true);
+                      navigate("/admin");
                     }}
                   >
                     Editar
@@ -891,12 +1024,12 @@ function App() {
           </section>
         </div>
       )}
-      {adminOpen && (
+      {isAdminPage && (
         <div
-          className="overlay"
+          className="admin-route-wrap"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) {
-              setAdminOpen(false);
+              navigate("/");
               setEditing(null);
             }
           }}
@@ -910,7 +1043,7 @@ function App() {
             <button
               className="modal-close"
               onClick={() => {
-                setAdminOpen(false);
+                navigate("/");
                 setEditing(null);
               }}
               aria-label="Fechar"
@@ -964,7 +1097,20 @@ function App() {
                     >
                       Todos os anúncios <span>{products.length}</span>
                     </button>
+                    <button
+                      className={adminTab === "tools" ? "active" : ""}
+                      role="tab"
+                      aria-selected={adminTab === "tools"}
+                      onClick={() => {
+                        setAdminTab("tools");
+                        setEditing(null);
+                      }}
+                    >
+                      <Wrench size={13} /> Ferramentas
+                    </button>
                   </div>
+                  {adminTab !== "tools" && (
+                    <>
                   <div className="form-title">
                     <h3>
                       {adminTab === "pokemon" ? "Pokémon" : "Todos os anúncios"} ({adminProducts.length})
@@ -979,7 +1125,9 @@ function App() {
                         <span>
                           <strong>{p.name}</strong>
                           <small>
-                            {p.category} · {money(p.price)} ·{" "}
+                            {p.category} · {p.on_sale && typeof p.original_price === "number"
+                              ? `${money(p.original_price)} por ${money(p.price)}`
+                              : money(p.price)} ·{" "}
                             {p.status === "available"
                               ? `${p.quantity} disponível(is)`
                               : p.status === "reserved"
@@ -998,7 +1146,65 @@ function App() {
                         : "Nenhum anúncio real cadastrado ainda."}
                     </p>
                   )}
+                    </>
+                  )}
                 </div>
+                {adminTab === "tools" && (
+                  <section className="admin-tools">
+                    <div className="form-title">
+                      <div>
+                        <h3>Mensagem para WhatsApp</h3>
+                        <span>
+                          {availableProducts.length} produtos disponíveis incluídos
+                        </span>
+                      </div>
+                      <MessageSquareText size={18} />
+                    </div>
+                    <label>
+                      Título da campanha
+                      <input
+                        value={campaignTitle}
+                        onChange={(event) => setCampaignTitle(event.target.value)}
+                        placeholder="Ex.: PROMOÇÕES DE DEZEMBRO"
+                      />
+                    </label>
+                    <label>
+                      Mensagem de pagamento
+                      <input
+                        value={paymentNote}
+                        onChange={(event) => setPaymentNote(event.target.value)}
+                        placeholder="Ex.: Aceito pagamentos via Pix e Cartão de Crédito!"
+                      />
+                    </label>
+                    <label>
+                      Prévia da mensagem
+                      <textarea
+                        className="whatsapp-preview"
+                        readOnly
+                        rows={Math.min(18, Math.max(8, availableProducts.length * 5 + 3))}
+                        value={whatsappMessage}
+                      />
+                    </label>
+                    <div className="export-actions">
+                      <button
+                        className="button button-outline"
+                        type="button"
+                        onClick={copyWhatsappMessage}
+                      >
+                        <Copy size={15} /> Copiar mensagem
+                      </button>
+                      <a
+                        className="button button-primary"
+                        href={`https://wa.me/?text=${encodeURIComponent(whatsappMessage)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Abrir no WhatsApp <ExternalLink size={15} />
+                      </a>
+                    </div>
+                  </section>
+                )}
+                {adminTab !== "tools" && (
                 <form
                   className="admin-form"
                   onSubmit={(e) => save(e, editing ?? undefined)}
@@ -1040,7 +1246,7 @@ function App() {
                       </select>
                     </label>
                     <label>
-                      Preço (R$) *
+                      Preço atual (R$) *
                       <input
                         key={`price-${editing?.id ?? "new"}`}
                         name="price"
@@ -1053,6 +1259,18 @@ function App() {
                       />
                     </label>
                   </div>
+                  <label className="form-full">
+                    Preço original (De R$; obrigatório em promoção)
+                    <input
+                      key={`original-price-${editing?.id ?? "new"}`}
+                      name="original_price"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="Deixe vazio se não estiver em promoção"
+                      defaultValue={editing?.original_price ?? ""}
+                    />
+                  </label>
                   <label>
                     Descrição *
                     <textarea
@@ -1174,6 +1392,7 @@ function App() {
                     <ArrowRight size={16} />
                   </button>
                 </form>
+                )}
               </>
             ) : (
               <>
